@@ -32,7 +32,7 @@
 - 📦 **批量操作**：批量删除号池/凭证 + 按状态批量删
 - ✅ **session_token 三路兜底**：cookie / JSON / domain-free，新号也能拿到
 
-## 🎀 两种使用方式
+## 🎀 三种使用方式
 
 ### A. WebUI 模式（推荐，可视化）
 
@@ -123,6 +123,129 @@ WebUI 提供：
 python register_outlook.py 'email----password----client_id----refresh_token'
 ```
 
+### C. Docker 部署（推荐服务器 / 不想折腾环境时使用）
+
+镜像已内置 Python 3.11 依赖和 **Node.js 20**（QuickJS Sentinel 路径直接可用），无需在宿主机装任何东西。
+
+```bash
+cd gpt-outlook-register
+
+# 1. 构建并后台启动实例 1（访问端口 8766；本地源码运行占 8765，互不冲突）
+docker compose up -d --build
+
+# 2. 查看启动日志
+docker compose logs -f
+
+# 3. 浏览器访问
+#    http://服务器IP:8766
+```
+
+**双开（两个独立实例）**：每个实例一个独立的 compose 文件 / compose 项目，共用同一个镜像，但端口和数据完全独立：
+
+| compose 文件 | compose 项目 / 容器名 | 宿主机端口 | 数据目录 |
+|---|---|---|---|
+| `docker-compose.yml` | `gpt-outlook-register` | `8766`（容器内 8765） | `./data` |
+| `docker-compose.8767.yml` | `gpt-outlook-register-8767` | `8767`（容器内 8765） | `./data-8767` |
+
+> **命名规则（强制）**：实例 1 保持默认 `docker-compose.yml`（端口 8766）；**实例 2 起，compose 文件、compose 项目名、服务名、容器名、数据目录全部按宿主机端口命名**，见下方「命名规则」表。
+> **端口规划**：本地源码 `python start_webui.py` 固定用 **8765**；Docker 实例从 **8766** 开始顺延，两边同时跑也不冲突。
+
+**命名规则**（后续每加一个端口实例都必须遵守）：
+
+| 项 | 规则 | 实例 1 | 实例 2 | 示例：新增实例 3 |
+|---|---|---|---|---|
+| compose 文件 | 实例 1 固定 `docker-compose.yml`；其余 `docker-compose.<端口>.yml` | `docker-compose.yml` | `docker-compose.8767.yml` | `docker-compose.8768.yml` |
+| compose 项目名 `name:` | `gpt-outlook-register-<端口>` | `gpt-outlook-register` | `gpt-outlook-register-8767` | `gpt-outlook-register-8768` |
+| 服务名 | 同项目名 | `gpt-outlook-register` | `gpt-outlook-register-8767` | `gpt-outlook-register-8768` |
+| 容器名 `container_name` | 同项目名 | `gpt-outlook-register` | `gpt-outlook-register-8767` | `gpt-outlook-register-8768` |
+| 宿主机端口映射 | 取下一个空闲端口，形如 `"<端口>:8765"` | `8766:8765` | `8767:8765` | `8768:8765` |
+| 数据目录 | 实例 1 用 `./data`；其余 `./data-<端口>` | `./data` | `./data-8767` | `./data-8768` |
+
+**新增一个端口实例（标准步骤，以 8768 为例）**：
+
+```bash
+# 1. 复制模板（以现有 8767 实例为模板）
+cp docker-compose.8767.yml docker-compose.8768.yml
+
+# 2. 编辑 docker-compose.8768.yml，把 4 处 8767 全部改成 8768：
+#    name: gpt-outlook-register-8768
+#    服务名 gpt-outlook-register-8768:
+#    container_name: gpt-outlook-register-8768
+#    端口 "8768:8765"
+# 3. 数据目录改成 ./data-8768:/data（data-* 已在 .gitignore / .dockerignore 中忽略）
+
+# 4. 启动并验证
+docker compose -f docker-compose.8768.yml up -d --build
+docker compose -f docker-compose.8768.yml ps
+curl http://127.0.0.1:8768/api/health
+```
+
+- 新实例与已有实例共用同一个镜像 `gpt-outlook-register:latest`，但容器、网络、数据目录完全独立
+
+```bash
+# 实例 1（不带 -f 默认读 docker-compose.yml）
+docker compose up -d --build
+docker compose logs -f
+docker compose down
+
+# 实例 2（-f 指定第二个文件）
+docker compose -f docker-compose.8767.yml up -d --build
+docker compose -f docker-compose.8767.yml logs -f
+docker compose -f docker-compose.8767.yml down
+```
+
+- 两个实例的号池、注册结果、设置、日志互不共享，可以分别导入不同邮箱号池、配不同代理/接码/导出面板
+- 想再开第 3 个 / 更多：按上方「新增一个端口实例（标准步骤）」操作，端口顺延（8768、8769…），命名规则保持一致
+
+**数据持久化**：号池数据库与运行日志都落在宿主机 `./data`（实例 2 为 `./data-8767`），容器内为 `/data`：
+
+```
+data/                 data-8767/            # 实例 2 结构相同
+├── webui.db        # SQLite 号池 + 注册结果
+├── webui.db-wal
+└── logs/           # 每个注册任务的日志
+```
+
+- 删容器 / 重建镜像不会丢数据；**备份**直接 `cp -a data data.backup`（实例 2 同理）即可
+- 目录已加入 `.gitignore`，不会误提交凭证
+
+**迁移旧数据（从本机直接跑迁移到 Docker）**：
+```bash
+# 1. 先停掉本机正在跑的 WebUI，然后把数据库和 WAL 一起拷进 ./data
+mkdir -p data
+cp webui/webui.db webui/webui.db-wal webui/webui.db-shm data/ 2>/dev/null
+# 若旧库没有 -wal/-shm 文件，只拷 webui.db 即可
+
+# 2. 启动容器
+docker compose up -d
+```
+
+**常用命令**（实例 1；实例 2 在前面加 `-f docker-compose.8767.yml`）：
+```bash
+docker compose ps                # 查看容器状态（含健康检查）
+docker compose logs -f           # 实时日志
+docker compose restart           # 重启
+docker compose down              # 停止并删除容器（数据保留）
+git pull && docker compose up -d --build   # 更新代码后重建
+```
+
+**环境变量**：可在项目根目录建 `.env`（已 gitignore），或直接改对应 compose 文件的 `environment`（实例 2 改 `docker-compose.8767.yml`）：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `TZ` | `Asia/Shanghai` | 容器时区 |
+| `OTP_TIMEOUT` | `60` | OTP 等待秒数 |
+| `REGISTER_SET_PASSWORD` | `0` | `1`=注册时设置密码 |
+| `WEBUI_ALLOW_LOGIN` | `0` | `1`=邮箱已注册时走 OTP 登录 |
+| `PROXY` | 空 | 仅命令行模式使用；WebUI 的代理在前端「代理池」里配 |
+
+**说明**：
+- **代理地址别写 `localhost` / `127.0.0.1`**：在容器里它指向容器自己，不是宿主机。宿主机上跑的代理（如 resin `2260`）请改用 `host.docker.internal`，例如 `http://Default:123456@host.docker.internal:2260`（compose 已配置 `extra_hosts: host-gateway`，Linux 下同样生效）
+- 其他 compose 项目的容器名（如 `resin`）默认**跨网络解析不到**，需要写成上面的宿主机映射地址，或把本服务加入对方网络
+- 只允许本机访问：把 compose 里的端口改成 `"127.0.0.1:8766:8765"`（实例 2 为 `8767`）
+- WebUI 本身**没有登录鉴权**，公网暴露请自行套 Nginx / 反代 + Basic Auth，或只绑内网
+- 容器默认以 root 运行，挂载的 `./data` 权限跟随宿主机（Linux 下如需改属主：`sudo chown -R 1000:1000 data` 并在 compose 里加 `user: "1000:1000"`）
+
 ## 代理池
 | 推荐代理服务 | 简介说明 |
 | ---- | ---- |
@@ -158,6 +281,7 @@ python register_outlook.py 'email----password----client_id----refresh_token'
 | `webui/static/index.html` | 单页 SPA |
 | `webui/static/style.css` | 粉色清爽样式 ~ |
 | `webui/static/app.js` | 前端交互 + SSE 接收 |
+| `Dockerfile` / `docker-compose.yml` / `docker-compose.8767.yml` | Docker 镜像构建与部署（内置 Node 20；两个独立 compose 实例，端口 8766 / 8767，数据挂载 `./data`、`./data-8767`） |
 | `requirements.txt` | Python 依赖（含 fastapi/uvicorn） |
 
 ## 完整协议链路

@@ -1,0 +1,41 @@
+# 版本控制与 IDE
+.git
+.gitignore
+.workbuddy
+.idea
+.vscode
+
+# 本地环境
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+.pytest_cache
+
+# 敏感数据：不要把本机号池/凭证/日志打进镜像
+webui/webui.db
+webui/webui.db-*
+webui/logs
+data
+data-*
+*.db.bak
+*.db.backup
+*.sqlite
+*.sqlite3
+*.log
+account_*.json
+.env
+.env.*
+secrets.json
+config.local.json
+
+# 前端构建依赖（运行时只用已构建好的 webui/static）
+webui/frontend/node_modules
+webui/frontend/legacy_static_backup
+
+# 调试产物
+outputs
+auth_trace_*.jsonl
+.DS_Store
+Thumbs.db

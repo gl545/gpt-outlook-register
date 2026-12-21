@@ -1,0 +1,33 @@
+# Docker 实例 1（独立 compose 项目：gpt-outlook-register）
+# 访问端口：http://服务器IP:8766  数据目录：./data
+# 本地源码运行占 8765，Docker 实例从 8766 开始，互不冲突。
+#
+# 常用命令：
+#   docker compose up -d --build      # 启动 / 更新实例 1
+#   docker compose logs -f            # 查看日志
+#   docker compose down               # 停止（./data 保留）
+name: gpt-outlook-register
+
+services:
+  gpt-outlook-register:
+    build: .
+    image: gpt-outlook-register:latest
+    container_name: gpt-outlook-register
+    restart: unless-stopped
+    extra_hosts:
+      # 容器内用 host.docker.internal 访问宿主机端口（如本机 resin 代理 2260）
+      - "host.docker.internal:host-gateway"
+    ports:
+      # 宿主机 8766 -> 容器 8765；只允许本机访问可改成 "127.0.0.1:8766:8765"
+      - "8766:8765"
+    volumes:
+      # 号池数据库 webui.db 与运行日志 logs/ 都落在宿主机 ./data，删容器不丢数据
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      # 可选：从项目根目录 .env 读取（没有 .env 时使用冒号后的默认值）
+      OTP_TIMEOUT: ${OTP_TIMEOUT:-60}
+      REGISTER_SET_PASSWORD: ${REGISTER_SET_PASSWORD:-0}
+      WEBUI_ALLOW_LOGIN: ${WEBUI_ALLOW_LOGIN:-0}
+      # 命令行模式（docker compose run --rm ...）才用到，WebUI 的代理在前端设置
+      PROXY: ${PROXY:-}

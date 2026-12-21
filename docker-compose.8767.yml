@@ -1,0 +1,31 @@
+# Docker 实例 2（独立 compose 项目：gpt-outlook-register-8767）
+# 与实例 1 共用同一个镜像，但数据库 / 日志 / 号池完全独立。
+# 访问端口：http://服务器IP:8767  数据目录：./data-8767
+#
+# 常用命令（必须带 -f 指定本文件；文件名 = 宿主机访问端口）：
+#   docker compose -f docker-compose.8767.yml up -d --build   # 启动 / 更新实例 2
+#   docker compose -f docker-compose.8767.yml logs -f         # 查看日志
+#   docker compose -f docker-compose.8767.yml down            # 停止（./data-8767 保留）
+name: gpt-outlook-register-8767
+
+services:
+  gpt-outlook-register-8767:
+    build: .
+    image: gpt-outlook-register:latest
+    container_name: gpt-outlook-register-8767
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      # 宿主机 8767 -> 容器 8765；只允许本机访问可改成 "127.0.0.1:8767:8765"
+      - "8767:8765"
+    volumes:
+      # 数据目录按端口命名，与实例 1 的 ./data 隔离
+      - ./data-8767:/data
+    environment:
+      TZ: Asia/Shanghai
+      # 实例 2 想用不同参数，直接改这里（.env 与实例 1 共用，不要靠它区分实例）
+      OTP_TIMEOUT: ${OTP_TIMEOUT:-60}
+      REGISTER_SET_PASSWORD: ${REGISTER_SET_PASSWORD:-0}
+      WEBUI_ALLOW_LOGIN: ${WEBUI_ALLOW_LOGIN:-0}
+      PROXY: ${PROXY:-}

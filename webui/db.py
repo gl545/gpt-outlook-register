@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sqlite3
 import sys
 import threading
@@ -30,7 +31,9 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-DB_PATH = Path(__file__).resolve().parent / "webui.db"
+# 数据路径默认与代码同目录；Docker 部署可用环境变量指到挂载卷（/data）
+DB_PATH = Path(os.getenv("WEBUI_DB_PATH") or (Path(__file__).resolve().parent / "webui.db"))
+LOG_DIR = Path(os.getenv("WEBUI_LOG_DIR") or (Path(__file__).resolve().parent / "logs"))
 
 _lock = threading.Lock()  # SQLite 写入串行化
 
@@ -43,6 +46,7 @@ def _conn() -> sqlite3.Connection:
 
 
 def init_db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = _conn()
     con.executescript("""
         CREATE TABLE IF NOT EXISTS outlook_accounts (
@@ -978,7 +982,7 @@ def delete_all_runs() -> int:
                 pass
         # 兜底清理残留日志文件（run 已删但文件仍在的孤儿）
         try:
-            log_dir = Path(__file__).resolve().parent / "logs"
+            log_dir = LOG_DIR
             if log_dir.is_dir():
                 for f in log_dir.glob("*.log"):
                     # 仅删超过 1 天的孤儿，避免误删正在写的

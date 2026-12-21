@@ -5,6 +5,9 @@ webui/webui.db-shm
 webui/webui.db-wal
 webui/webui.db-journal
 webui/logs/
+# Docker 部署的数据卷（号池数据库 + 日志，含凭证，绝对不能提交）
+data/
+data-*/
 # ⚠️ 2026-08-04 补：手动备份的 *.db.bak 之前没被拦住，
 #    `git add .` 会把整个号池（含已注册凭证）传上 GitHub。
 *.db.bak
